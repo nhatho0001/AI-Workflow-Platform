@@ -32,7 +32,7 @@ class KnowledgeBase(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     classification: Mapped[Classification] = mapped_column(SAEnum(Classification), nullable=False, default=Classification.Internal)
-    owner_group_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True),ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    owner_group_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True),ForeignKey("groups.id", ondelete="CASCADE"), nullable=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     embedding_model_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("ai_models.id", ondelete="SET NULL"), nullable=True)
     chunk_size: Mapped[int] = mapped_column(nullable=False, default=1000)

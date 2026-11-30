@@ -1,0 +1,31 @@
+from pydantic import BaseModel , Field
+from app.modules.knowledge.models import Classification
+import uuid
+
+
+class SchemalKnowladgeBase(BaseModel):
+    name: str = Field(...,  description="The name of the knowladge")
+    description: str | None = Field(None , description="The description of the knowladge")
+    classification: Classification = Field(...,  "The classificatom of the knowladge")
+
+class KnowladgeCreate(SchemalKnowladgeBase):
+    owner_group_id:  uuid.UUID = Field(... , description="The owner group of the knowladge")
+    embedding_model_id:  uuid.UUID = Field(... , description="The embeding model id of the knowladge")
+    chunk_size : int = Field(... , description= "Chunk size of the knowdlage")
+    chunk_overlap : int = Field(... , description= "Chunk overlap of the knowladge")
+    is_archived : bool =  Field(... , descriptions= "Knowladge is active")
+
+class KnowladgeUpdate(SchemalKnowladgeBase):
+    owner_group_id:  uuid.UUID = Field(... , description="The owner group of the knowladge")
+    embedding_model_id:  uuid.UUID = Field(... , description="The embeding model id of the knowladge")
+    chunk_size : int = Field(... , description= "Chunk size of the knowdlage")
+    chunk_overlap : int = Field(... , description= "Chunk overlap of the knowladge")
+    is_archived : bool =  Field(... , descriptions= "Knowladge is active")
+
+class KnowladgeResponse(SchemalKnowladgeBase):
+    id: uuid.UUID = Field(... ,  'The ID of the knowladge')
+    
+
+    
+    
+    
