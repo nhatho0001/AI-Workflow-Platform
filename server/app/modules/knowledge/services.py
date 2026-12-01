@@ -22,7 +22,7 @@ async def get_knowladge_of_user(db: AsyncSession , classification :  Classificat
         KnowledgeBase.classification,
         KnowledgeBase.name,
     ).where(
-        or_(KnowledgeBase.classification == Classification.PUBLIC, is_member)
+        or_(KnowledgeBase.classification == Classification.PUBLIC , KnowledgeBase.classification == Classification.Internal , is_member)
     )
 
     if classification is not None:
@@ -30,3 +30,16 @@ async def get_knowladge_of_user(db: AsyncSession , classification :  Classificat
 
     result = await db.execute(stmt)
     return result.all()
+
+async def check_user_access_to_knowladge(db , knowladge_id : uuid.UUID ,  user_id : uuid.UUID):
+    is_group = (exists()
+                .where(GroupMember.group_id == KnowledgeBase.owner_group_id)
+                .where(GroupMember.user_id == user_id)
+            )
+    stmt = select(
+        KnowledgeBase
+    ).where(
+        or_(is_group , KnowledgeBase.id == knowladge_id)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
