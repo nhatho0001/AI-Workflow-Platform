@@ -13,8 +13,9 @@ class GroupMemberBase(BaseModel):
 
 class GroupMemberOut(GroupMemberBase):
     user: ResponseUser
-class GroupCreateResponse(GroupBase):
+class GroupResponse(GroupBase):
     id: str = Field(..., description="The ID of the group")
+    code: str = Field(..., description="The unique code of the group")
     create_at: str = Field(..., description="The creation timestamp of the group")
     update_at: str = Field(..., description="The last update timestamp of the group")
 

@@ -1,5 +1,5 @@
 from app.core.database import Base
-from sqlalchemy import ForeignKey, Integer, String, Text, func, UniqueConstraint, text , DateTime
+from sqlalchemy import ForeignKey, Integer, String, Text, func, UniqueConstraint, text , DateTime , CheckConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from datetime import datetime
@@ -12,7 +12,7 @@ class Classification(str , Enum):
     Internal = "internal"
     Department = "department"
     Restricted = "restricted"
-    Confidential = "confidential"
+    Secret = "secret"
 
 class Status(str , Enum):
     Active = "active"
@@ -32,7 +32,7 @@ class KnowledgeBase(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     classification: Mapped[Classification] = mapped_column(SAEnum(Classification), nullable=False, default=Classification.Internal)
-    owner_group_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True),ForeignKey("groups.id", ondelete="CASCADE"), nullable=True)
+    owner_group_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),ForeignKey("groups.id", ondelete="RESTRICT"), nullable=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     embedding_model_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("ai_models.id", ondelete="SET NULL"), nullable=True)
     chunk_size: Mapped[int] = mapped_column(nullable=False, default=1000)
@@ -43,6 +43,10 @@ class KnowledgeBase(Base):
 
     __table_args__ = (
         UniqueConstraint("name", name="uq_knowledge_bases_name"),
+        CheckConstraint(
+            "classification NOT IN ('department', 'restricted') OR owner_group_id IS NOT NULL",
+            name="ck_kb_owner_group_required",
+        ),
     )
 
 class KnowledgeBaseGrants(Base):
@@ -52,7 +56,7 @@ class KnowledgeBaseGrants(Base):
     kb_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("knowledge_bases.id", ondelete="CASCADE"), nullable=False)
     subject_type: Mapped[SubjectType] = mapped_column(SAEnum(SubjectType), nullable=False)
     subject_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    granted_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
 
     __table_args__ = (

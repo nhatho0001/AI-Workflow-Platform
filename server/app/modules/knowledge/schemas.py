@@ -1,5 +1,7 @@
 from pydantic import BaseModel , Field
 from app.modules.knowledge.models import Classification
+from app.modules.groups.schemas import GroupResponse
+from server.app.modules.ai_models.schemas import AIModelResponse
 import uuid
 
 
@@ -24,6 +26,8 @@ class KnowladgeUpdate(SchemalKnowladgeBase):
 
 class KnowladgeResponse(SchemalKnowladgeBase):
     id: uuid.UUID = Field(... ,  'The ID of the knowladge')
+    owner_group: GroupResponse | None = Field(None , description="The owner group of the knowladge")
+    embedding_model: AIModelResponse | None = Field(None , description="The embeding model of the knowladge")
     
 
     

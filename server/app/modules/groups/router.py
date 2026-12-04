@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from app.modules.groups.services import group_service, group_member_service, get_user_group_ids, get_is_manager
-from app.modules.groups.schemas import GroupCreate, GroupUpdate, GroupMemberBase , GroupCreateResponse , GroupMemberOut
+from app.modules.groups.schemas import GroupCreate, GroupUpdate, GroupMemberBase , GroupResponse , GroupMemberOut
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.groups.models import Group, GroupMember
 from app.core.dependencies import CurrentUser, AdminUser , DBSession
@@ -14,22 +14,22 @@ router = APIRouter(
     responses={404: {"description": "Not found"}},
 )
 
-@router.get("/" , summary="Get all groups" , response_model=list[GroupCreateResponse])
+@router.get("/" , summary="Get all groups" , response_model=list[GroupResponse])
 async def get_groups(db: DBSession , admin_user: AdminUser , skip: int = 0, limit: int = 100):
     return await group_service.get_multi(db, skip, limit)
 
-@router.get("/{group_id}" , summary="Get group by ID" , response_model=GroupCreateResponse)
+@router.get("/{group_id}" , summary="Get group by ID" , response_model=GroupResponse)
 async def get_group(group_id: int, db: DBSession ,  admin_user: AdminUser):
     group = await group_service.get(db, group_id)
     if not group:
         raise HTTPException(status_code=404, detail="Group not found")
     return group
 
-@router.post("/create" , summary="Create a new group" , response_model=GroupCreateResponse)
+@router.post("/create" , summary="Create a new group" , response_model=GroupResponse)
 async def create_group(group_in: GroupCreate, db: DBSession , admin_user: AdminUser):
     return await group_service.create(db, obj_in=group_in)
 
-@router.patch("/{group_id}" , summary="Update a group" , response_model=GroupCreateResponse)
+@router.patch("/{group_id}" , summary="Update a group" , response_model=GroupResponse)
 async def update_group(group_id: int, group_in: GroupUpdate, db: DBSession , admin_user: AdminUser):
     group = await group_service.get(db, group_id)
     if not group:
