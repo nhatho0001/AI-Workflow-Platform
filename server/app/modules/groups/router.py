@@ -1,11 +1,12 @@
 from fastapi import APIRouter
-from app.modules.groups.services import group_service, group_member_service, get_user_group_ids, get_is_manager
-from app.modules.groups.schemas import GroupCreate, GroupUpdate, GroupMemberBase , GroupResponse , GroupMemberOut
+from app.modules.groups.services import get_user_of_groups, group_service, group_member_service, get_user_group_ids, get_is_manager , get_member_groups
+from app.modules.groups.schemas import GroupCreate, GroupUpdate, GroupMemberBase , GroupResponse , GroupMemberOut , GroupMemberUpdate
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.groups.models import Group, GroupMember
 from app.core.dependencies import CurrentUser, AdminUser , DBSession
 from fastapi import HTTPException
 from sqlalchemy import select
+import uuid
 
 
 router = APIRouter(
@@ -47,3 +48,50 @@ async def delete_group(group_id: int, db: DBSession , admin_user: AdminUser):
 async def get_group_me(db: DBSession , current_user: CurrentUser):
     groups  =  await get_user_group_ids(db , current_user.id)
     return groups
+
+@router.get("/{group_id}/members", summary="Get members of a group", response_model=list[GroupMemberOut])
+async def get_group_members(group_id: int, db: DBSession , current_user: CurrentUser):
+    group = await group_service.get(db, group_id)
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+    is_manager = await get_is_manager(db, current_user.id, group_id)
+    if not is_manager and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized to view members of this group")
+    members = await get_user_of_groups(db, group_id)
+    return members
+
+@router.post("/members", summary="Add a member to a group", response_model=GroupMemberOut)
+async def add_group_member(member_in: GroupMemberBase, db: DBSession , current_user: CurrentUser):
+    group = await group_service.get(db, member_in.group_id)
+    if not group:
+        raise HTTPException(status_code=404, detail="Group not found")
+    is_manager = await get_is_manager(db, current_user.id, member_in.group_id)
+    if not is_manager and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized to add members to this group")
+    member = await group_member_service.create(db, obj_in=member_in)
+    return member
+
+@router.patch("/{group_id}/{user_id}/members", summary="Update a member's role in a group", response_model=GroupMemberOut)
+async def update_group_member(group_id: uuid.UUID, user_id: uuid.UUID, member_in: GroupMemberUpdate, db: DBSession , current_user: CurrentUser):
+    # Implementation for updating a member's role in a group
+    is_manager = await get_is_manager(db, current_user.id, group_id)
+    if not is_manager and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized to update members in this group")
+    # Check if the member exists
+    result = await get_member_groups(db, group_id, user_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Member not found in the group")
+    member = await group_member_service.update(db, db_obj=result, obj_in=member_in)
+    return member
+
+@router.delete("/{group_id}/{user_id}/members", summary="Remove a member from a group", status_code=204)
+async def remove_group_member(group_id: uuid.UUID, user_id: uuid.UUID, db: DBSession , current_user: CurrentUser):
+    # Implementation for removing a member from a group
+    is_manager = await get_is_manager(db, current_user.id, group_id)
+    if not is_manager and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized to remove members from this group")
+    # Check if the member exists
+    result = await get_member_groups(db, group_id, user_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="Member not found in the group")
+    await group_member_service.remove(db, id=result.id)

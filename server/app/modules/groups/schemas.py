@@ -11,6 +11,8 @@ class GroupMemberBase(BaseModel):
     user_id: str = Field(..., description="The ID of the user")
     role: str = Field(..., description="The role of the user in the group")
 
+class GroupMemberUpdate(BaseModel):
+    role: str = Field(..., description="The role of the user in the group")
 class GroupMemberOut(GroupMemberBase):
     user: ResponseUser
 class GroupResponse(GroupBase):
