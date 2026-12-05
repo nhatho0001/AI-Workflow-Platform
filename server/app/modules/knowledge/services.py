@@ -1,5 +1,5 @@
 from app.modules.base import CRUDBase
-from app.modules.knowledge.schemas import KnowladgeCreate , KnowladgeUpdate 
+from app.modules.knowledge.schemas import KnowladgeCreate , KnowladgeUpdate  , KnowladgeResponse , KnowladgeGrantsCreate , KnowladgeGrantsUpdate , KnowladgeGrantsResponse
 from app.modules.knowledge.models import KnowledgeBase
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select , and_ , or_ , exists
@@ -11,6 +11,7 @@ from app.modules.users.models import User
 import uuid
 
 knowladge_service =  CRUDBase[KnowledgeBase , KnowladgeCreate , KnowladgeUpdate](KnowledgeBase)
+knowladge_grants_service = CRUDBase[KnowledgeBaseGrants , KnowladgeGrantsCreate , KnowladgeGrantsUpdate](KnowledgeBaseGrants)
 
 async def get_knowladge_of_user(db: AsyncSession , classification :  Classification | None , user_id : uuid.UUID):
     is_member = (
@@ -35,10 +36,7 @@ async def get_knowladge_of_user(db: AsyncSession , classification :  Classificat
             )
 
     stmt = select(
-        KnowledgeBase.id,
-        KnowledgeBase.owner_group_id,
-        KnowledgeBase.classification,
-        KnowledgeBase.name,
+        KnowledgeBase
     ).where(
         or_(KnowledgeBase.classification == Classification.PUBLIC , KnowledgeBase.classification == Classification.Internal , is_member , is_permission , is_admin)
     )
@@ -47,7 +45,7 @@ async def get_knowladge_of_user(db: AsyncSession , classification :  Classificat
         stmt = stmt.where(KnowledgeBase.classification == classification)
 
     result = await db.execute(stmt)
-    return result.all()
+    return result.scalars().all()
 
 async def check_user_access_to_knowladge(db , knowladge_id : uuid.UUID ,  user_id : uuid.UUID):
 
@@ -100,5 +98,25 @@ async def check_user_ownership_of_knowladge(db , knowladge : KnowledgeBase ,  us
 async def check_condition_knowladge_update(db: AsyncSession , payload: KnowladgeUpdate , knowladge: KnowledgeBase , user_id : uuid.UUID) -> bool:
     if payload.classification in [Classification.Department , Classification.Restricted] and (payload.owner_group_id is None  and knowladge.owner_group_id is None):
         return False
-    
     return True
+
+async def check_subject_is_active(db: AsyncSession , subject_type : str , subject_id : uuid.UUID) -> bool:
+    if subject_type == "user":
+        stmt = select(User).where(User.id == subject_id)
+        result = await db.execute(stmt)
+        return result.scalar_one_or_none() is not None
+    elif subject_type == "group":
+        stmt = select(Group).where(Group.id == subject_id)
+        result = await db.execute(stmt)
+        return result.scalar_one_or_none() is not None
+    else:
+        raise ValueError("Invalid subject type. Must be 'user' or 'group'.")
+
+async def get_all_grants_of_knowladge(db: AsyncSession , knowladge_id : uuid.UUID):
+    stmt = select(
+        KnowledgeBaseGrants
+    ).where(
+        KnowledgeBaseGrants.kb_id == knowladge_id
+    )
+    result = await db.execute(stmt)
+    return result.scalars().all()

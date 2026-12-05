@@ -28,8 +28,20 @@ class KnowladgeResponse(SchemalKnowladgeBase):
     id: uuid.UUID = Field(... ,  'The ID of the knowladge')
     owner_group: GroupResponse | None = Field(None , description="The owner group of the knowladge")
     embedding_model: AIModelResponse | None = Field(None , description="The embeding model of the knowladge")
-    
 
+
+class KnowladgeGrantsBase(BaseModel):
+    kb_id: uuid.UUID = Field(... ,  'The ID of the knowladge')
+    subject_type: str = Field(... ,  'The subject type of the knowladge grants')
+    subject_id: uuid.UUID = Field(... ,  'The subject ID of the knowladge grants')
+    granted_by: uuid.UUID = Field(... ,  'The granted by of the knowladge grants')
     
-    
+class KnowladgeGrantsResponse(BaseModel):
+    pass
+
+class KnowladgeGrantsCreate(BaseModel):
+    pass
+
+class KnowladgeGrantsUpdate(BaseModel):
+    pass
     
