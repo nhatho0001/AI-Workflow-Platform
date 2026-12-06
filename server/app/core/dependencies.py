@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +8,7 @@ from app.modules.users.models import Status, User
 from app.modules.auth.utils import decode_token
 from app.modules.users.service import user_service
 from app.core.database import get_session
+from app.core.storage import FileStorage
 from typing import Annotated
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -52,6 +53,10 @@ async def get_current_admin(
         raise HTTPException(status_code=403, detail="Admin access required")
     return current_user
 
+def get_file_storage(request: Request) -> FileStorage:
+    return request.app.state.file_storage
+
+FileStorageDep = Annotated[FileStorage, Depends(get_file_storage)]
 DBSession = Annotated[AsyncSession ,  Depends(get_session)]
 CurrentUser  = Annotated[User, Depends(get_current_active_user)]
 AdminUser    = Annotated[User, Depends(get_current_admin)]

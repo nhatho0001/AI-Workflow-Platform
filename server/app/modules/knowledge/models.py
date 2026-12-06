@@ -14,7 +14,7 @@ class Classification(str , Enum):
     Restricted = "restricted"
     Secret = "secret"
 
-class Status(str , Enum):
+class DocumentStatus(str , Enum):
     Active = "active"
     Pending = "pending"
     Ready = "ready"
@@ -67,13 +67,15 @@ class Documents(Base):
     __tablename__ = "documents"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    knowledge_base_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("knowledge_bases.id", ondelete="CASCADE"), nullable=False)
+    kb_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("knowledge_bases.id", ondelete="CASCADE"), nullable=False)
     file_name: Mapped[str] = mapped_column(String(255), nullable=False)
     checksum_sha256: Mapped[str] = mapped_column(Text, nullable=False)
     storage_path: Mapped[str] = mapped_column(String(500), nullable=False)
     chunk_count: Mapped[int] = mapped_column(nullable=False, default=0)
     token_count: Mapped[int] = mapped_column(nullable=False, default=0)
-    status: Mapped[Status] = mapped_column(SAEnum(Status), nullable=False, default=Status.Pending)
+    status: Mapped[DocumentStatus] = mapped_column(SAEnum(DocumentStatus), nullable=False, default=DocumentStatus.Pending)
+    is_archived: Mapped[bool] = mapped_column(nullable=False, default=False, server_default=text("false"))
+    timestamps: Mapped[dict[str, datetime]] = mapped_column(Text, nullable=False, default="{}", server_default=text("'{}'"))
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())

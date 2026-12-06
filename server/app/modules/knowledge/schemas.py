@@ -2,6 +2,7 @@ from pydantic import BaseModel , Field
 from app.modules.knowledge.models import Classification
 from app.modules.groups.schemas import GroupResponse
 from server.app.modules.ai_models.schemas import AIModelResponse
+from enum import Enum
 import uuid
 
 
@@ -44,4 +45,40 @@ class KnowladgeGrantsCreate(BaseModel):
 
 class KnowladgeGrantsUpdate(BaseModel):
     pass
-    
+
+class DocummentBase(BaseModel):
+    kb_id: uuid.UUID = Field(... ,  'The ID of the knowladge')
+    file_name: str = Field(... ,  'The file name of the document')
+    checksum_sha256: str = Field(... ,  'The checksum sha256 of the document')
+    storage_path: str = Field(... ,  'The storage path of the document')
+
+class DocumentCreate(DocummentBase):
+    pass
+
+class DocumentUpdate(DocummentBase):
+    pass
+
+class DocumentResponse(DocummentBase):
+    id: uuid.UUID = Field(... ,  'The ID of the document')
+    chunk_count: int = Field(... ,  'The chunk count of the document')
+    token_count: int = Field(... ,  'The token count of the document')
+    status: str = Field(... ,  'The status of the document')
+    error: str | None = Field(None ,  'The error of the document')
+
+class RejectReason(str, Enum):
+    UNSUPPORTED_TYPE = "unsupported_type"  # đuôi file không hỗ trợ hoặc nội dung không khớp đuôi
+    TOO_LARGE = "too_large"                # vượt KNOWLEDGE_MAX_FILE_SIZE
+    EMPTY = "empty"                        # file 0 byte
+    DUPLICATE = "duplicate"                # trùng checksum trong KB hoặc trong cùng lần upload
+
+
+class RejectedFile(BaseModel):
+    file_name: str
+    reason: RejectReason
+    detail: str
+    existing_document_id: uuid.UUID | None = None  # chỉ có khi reason = duplicate và trùng với file đã lưu
+
+
+class UploadResult(BaseModel):
+    accepted: list[DocumentResponse]
+    rejected: list[RejectedFile]

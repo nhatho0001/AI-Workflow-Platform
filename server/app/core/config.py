@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     # OpenAI/Anthropic hiểu là số lần THỬ LẠI. Free tier Gemini hay bị 503 "high demand" nên để >= 4.
     AI_MAX_RETRIES: int = 4
 
+    KNOWLEDGE_STORAGE_DIR: str = "/data/knowledge"
+    KNOWLEDGE_MAX_FILE_SIZE: int = 20 * 1024 * 1024      # 20 MB mỗi file
+    KNOWLEDGE_MAX_FILES_PER_UPLOAD: int = 10
+
     # CORS settings
     CORS_ORIGINS: List[str] = ["*"]  # Allow all origins by default
     @property
