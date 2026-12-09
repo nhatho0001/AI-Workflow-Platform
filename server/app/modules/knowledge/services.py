@@ -335,7 +335,10 @@ async def get_document_of_knowladge(db: AsyncSession , knowladge_id : uuid.UUID 
     result = await db.execute(stmt)
     return result.scalar_one_or_none()
 
-async def delete_document(db: AsyncSession , knowladge_id : uuid.UUID , document : Document , storage : FileStorage):
-    storage.delete(document.storage_path)
+async def delete_document(db: AsyncSession , knowladge_id : uuid.UUID , document : Documents , storage : FileStorage):
+    _cleanup_files(storage ,  document.storage_path)
     await db.delete(document)
     await db.commit()
+
+async def reindex_document_of_knowladge_base_service(db: AsyncSession , knowladge_id : uuid.UUID , document : Document , storage : FileStorage):
+    pass
