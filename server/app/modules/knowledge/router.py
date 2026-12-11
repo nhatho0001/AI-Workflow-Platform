@@ -1,7 +1,7 @@
 from fastapi import APIRouter, File , HTTPException , UploadFile
 from langchain_protocol import Annotated
 from app.modules.knowledge.schemas import DocumentUpdate, KnowladgeCreate, KnowladgeGrantsCreate, KnowladgeGrantsResponse , KnowladgeUpdate , KnowladgeResponse , DocumentResponse, DocumentCreate , UploadResult
-from app.core.dependencies import DBSession ,  AdminUser , CurrentUser, FileStorageDep
+from app.core.dependencies import DBSession ,  AdminUser , CurrentUser, FileStorageDep , QueueDep
 from app.modules.knowledge.models import Classification, DocumentStatus , KnowledgeBase , KnowledgeBaseGrants
 from app.modules.knowledge.services import check_condition_knowladge_update, check_subject_is_active, check_user_ownership_of_knowladge, delete_document, get_all_grants_of_knowladge, get_documents_of_knowladge, get_grants_from_user_kb, get_knowladge_of_user , knowladge_service , check_user_access_to_knowladge , knowladge_grants_service, reindex_document_of_knowladge_base_service, upload_documents , get_document_of_knowladge
 from app.modules.groups.models import GroupMember , Group
@@ -100,13 +100,16 @@ async def get_documents_of_knowladge_base(knowladge_id : uuid.UUID , db : DBSess
     return await get_documents_of_knowladge(db, knowladge_id ,  status_filter)
 
 @router.post('/{knowladge_id}/documents' ,  response_class = UploadResult)
-async def add_document_to_knowladge_base(knowladge_id : uuid.UUID ,  storage : FileStorageDep , payload : DocumentCreate , db : DBSession ,  user : CurrentUser ,  file : Annotated[UploadFile, File(description="Các file PDF, DOCX, TXT, MD")]):
+async def add_document_to_knowladge_base(knowladge_id : uuid.UUID ,  storage : FileStorageDep , queue : QueueDep , payload : DocumentCreate , db : DBSession ,  user : CurrentUser ,  file : Annotated[UploadFile, File(description="Các file PDF, DOCX, TXT, MD")]):
     knowladge_base = await knowladge_service.get(db, knowladge_id)
     if not knowladge_base:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
     if not await check_user_ownership_of_knowladge(db, knowladge_base, user.id):
         raise HTTPException(status_code=403, detail="Not allowed to add documents to the knowledge base")
     upload_result = await upload_documents(db, user , knowladge_base , file ,storage = storage)
+    if isinstance(upload_result , UploadResult) and len(upload_result.accepted) > 0:
+        for doc in upload_result.accepted :
+            queue.enqueue(doc.id)
     return upload_result
 
 @router.get('/{knowladge_id}/documents/{document_id}' ,  response_class = DocumentResponse)

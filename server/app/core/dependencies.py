@@ -10,6 +10,7 @@ from app.modules.users.service import user_service
 from app.core.database import get_session
 from app.core.storage import FileStorage
 from typing import Annotated
+from app.modules.knowledge.ingestion import InProcessIngestionQueue
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
@@ -56,6 +57,10 @@ async def get_current_admin(
 def get_file_storage(request: Request) -> FileStorage:
     return request.app.state.file_storage
 
+def get_queue_pieline_embeding(request: Request)-> InProcessIngestionQueue:
+    return request.app.state.queue
+
+QueueDep = Annotated[InProcessIngestionQueue, Depends(get_queue_pieline_embeding)]
 FileStorageDep = Annotated[FileStorage, Depends(get_file_storage)]
 DBSession = Annotated[AsyncSession ,  Depends(get_session)]
 CurrentUser  = Annotated[User, Depends(get_current_active_user)]
