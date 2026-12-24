@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.router import api_router
 from app.core.storage import FileStorage , LocalFileStorage
+from app.modules.knowledge.ingest import init_rag_engine
 
 class UTF8JSONResponse(JSONResponse):
     def render(self, content) -> bytes:
@@ -17,7 +18,8 @@ app = FastAPI(
     redoc_url="/redoc",
     default_response_class=UTF8JSONResponse,
 )
-app.state.file_storage = LocalFileStorage(settings.KNOWLEDGE_STORAGE_DIR)
+file_store = LocalFileStorage(settings.KNOWLEDGE_STORAGE_DIR)
+app.state.file_storage = file_store
 app.include_router(api_router)
 
 @app.get("/health")
