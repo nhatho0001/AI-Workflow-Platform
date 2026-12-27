@@ -12,8 +12,10 @@ from app.modules.groups.models import GroupMember , Group
 from app.modules.users.models import User
 import uuid
 from app.core.config import settings
-from app.modules.knowledge.uploads import IngestionQueue, RejectReason, sanitize_filename, iter_upload, FileTooLargeError, build_storage_key
+from app.modules.knowledge.uploads import RejectReason, sanitize_filename, iter_upload, FileTooLargeError, build_storage_key
 from app.modules.knowledge.uploads import detect_mime, StagedFile
+from app.modules.knowledge.tasks import cancel_ingest, enqueue_ingest
+from app.modules.knowledge.ingest import get_rag_engine , RagEngine
 
 from server.app.core.storage import FileStorage
 
@@ -192,7 +194,6 @@ async def upload_documents(
     user: User,
     kb: KnowledgeBase,
     files: list[UploadFile],
-    queue: IngestionQueue,
     storage: FileStorage,
 ) -> UploadResult:
     """Nhận nhiều file cho một KB. Quyền ``can_manage`` đã được router kiểm tra."""
@@ -252,7 +253,7 @@ async def upload_documents(
             committed_keys.append(key)
             seen_checksums[staged.sha256] = file_name
 
-            document = Document(
+            document = Documents(
                 id=document_id,
                 kb_id=kb_id,
                 file_name=file_name,
@@ -264,6 +265,7 @@ async def upload_documents(
                 uploaded_by=user_id,
             )
             db.add(document)
+            await enqueue_ingest(db , document_id)
             accepted.append(document)
 
         # ---- Không file nào hợp lệ: trả lỗi kèm lý do từng file ----
@@ -293,26 +295,31 @@ async def upload_documents(
         await _cleanup_files(storage, committed_keys)
         raise
 
-        # ---- Sau commit ----
-        # refresh để lấy created_at/updated_at do DB sinh. Với async SQLAlchemy, đọc thuộc tính
-        # của object đã bị expire sau commit sẽ lỗi MissingGreenlet, nên phải refresh rõ ràng.
-        for document in accepted:
-            await db.refresh(document)
+    # ---- Sau commit ----
+    # refresh để lấy created_at/updated_at do DB sinh. Với async SQLAlchemy, đọc thuộc tính
+    # của object đã bị expire sau commit sẽ lỗi MissingGreenlet, nên phải refresh rõ ràng.
+    for document in accepted:
+        await db.refresh(document)
 
-        # Enqueue SAU commit: job nền mở session riêng nên phải thấy được row đã commit.
-        # Nếu server chết ngay sau commit, document vẫn ở trạng thái pending và
-        # được đưa lại vào hàng đợi khi khởi động (recovery trong lifespan).
-        for document in accepted:
-            await queue.enqueue(document.id)
+    # Enqueue SAU commit: job nền mở session riêng nên phải thấy được row đã commit.
+    # Nếu server chết ngay sau commit, document vẫn ở trạng thái pending và
+    # được đưa lại vào hàng đợi khi khởi động (recovery trong lifespan).     
 
-        logger.info(
-            "Upload vào KB %s: %d nhận, %d từ chối (user %s)", kb_id, len(accepted), len(rejected), user_id
-        )
-        return UploadResult(
-            accepted=[DocumentResponse.model_validate(d) for d in accepted],
-            rejected=rejected,
-        )
+    logger.info(
+        "Upload vào KB %s: %d nhận, %d từ chối (user %s)", kb_id, len(accepted), len(rejected), user_id
+    )
+    return UploadResult(
+        accepted=[DocumentResponse.model_validate(d) for d in accepted],
+        rejected=rejected,
+    )
 
+async def reindex_document(session: AsyncSession, doc: Documents) -> None:
+    """Nạp lại (vd sau khi đổi cách chunk / model embedding)."""
+    await cancel_ingest(session, doc.id)
+    doc.status = DocumentStatus.PENDING
+    doc.error = None
+    await enqueue_ingest(session, doc.id)
+    await session.commit()
 
 async def _cleanup_files(storage: FileStorage, keys: list[str]) -> None:
     for key in keys:
@@ -335,10 +342,9 @@ async def get_document_of_knowladge(db: AsyncSession , knowladge_id : uuid.UUID 
     result = await db.execute(stmt)
     return result.scalar_one_or_none()
 
-async def delete_document(db: AsyncSession , knowladge_id : uuid.UUID , document : Documents , storage : FileStorage):
-    _cleanup_files(storage ,  document.storage_path)
+async def delete_document(db: AsyncSession , document : Documents , storage : FileStorage , rag_engine :  RagEngine):
+    await cancel_ingest(db , document.id)
     await db.delete(document)
     await db.commit()
-
-async def reindex_document_of_knowladge_base_service(db: AsyncSession , knowladge_id : uuid.UUID , document : Document , storage : FileStorage):
-    pass
+    await rag_engine.indexer.delete(uuid.UUID(document.id))
+    _cleanup_files(storage ,  document.storage_path)

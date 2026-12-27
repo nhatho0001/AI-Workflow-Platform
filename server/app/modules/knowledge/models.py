@@ -1,11 +1,12 @@
 from app.core.database import Base
-from sqlalchemy import ForeignKey, Integer, String, Text, func, UniqueConstraint, text , DateTime , CheckConstraint
+from sqlalchemy import  JSON , ForeignKey, Integer, String, Text, func, UniqueConstraint, text , DateTime , CheckConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from datetime import datetime
 import uuid
 from enum import Enum
 from sqlalchemy import Enum as SAEnum
+from typing import Any
 
 class Classification(str , Enum):
     Public = "public"
@@ -93,9 +94,11 @@ class DocumentChunks(Base):
     kb_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("knowledge_bases.id", ondelete="CASCADE"), nullable=False)
     chunk_index: Mapped[int] = mapped_column(nullable=False)
     page: Mapped[int | None] = mapped_column(nullable=True)
-    content: Mapped[str] = mapped_column(Text, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
     token_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    heading_path: Mapped[list[str]] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime,nullable=False, server_default=func.now())
+    meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
     __table_args__ = (
         UniqueConstraint("document_id", "chunk_index", name="uq_document_chunks_document_id_chunk_index"),

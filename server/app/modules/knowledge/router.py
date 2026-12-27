@@ -1,9 +1,9 @@
-from fastapi import APIRouter, File , HTTPException , UploadFile
+from fastapi import APIRouter, File , HTTPException , UploadFile , status
 from langchain_protocol import Annotated
 from app.modules.knowledge.schemas import DocumentUpdate, KnowladgeCreate, KnowladgeGrantsCreate, KnowladgeGrantsResponse , KnowladgeUpdate , KnowladgeResponse , DocumentResponse, DocumentCreate , UploadResult
-from app.core.dependencies import DBSession ,  AdminUser , CurrentUser, FileStorageDep , QueueDep
+from app.core.dependencies import DBSession ,  AdminUser , CurrentUser, FileStorageDep , RagEngineDep
 from app.modules.knowledge.models import Classification, DocumentStatus , KnowledgeBase , KnowledgeBaseGrants
-from app.modules.knowledge.services import check_condition_knowladge_update, check_subject_is_active, check_user_ownership_of_knowladge, delete_document, get_all_grants_of_knowladge, get_documents_of_knowladge, get_grants_from_user_kb, get_knowladge_of_user , knowladge_service , check_user_access_to_knowladge , knowladge_grants_service, reindex_document_of_knowladge_base_service, upload_documents , get_document_of_knowladge
+from app.modules.knowledge.services import check_condition_knowladge_update, check_subject_is_active, check_user_ownership_of_knowladge, delete_document, get_all_grants_of_knowladge, get_documents_of_knowladge, get_grants_from_user_kb, get_knowladge_of_user , knowladge_service , check_user_access_to_knowladge , knowladge_grants_service, reindex_document_of_knowladge_base_service, upload_documents , get_document_of_knowladge , reindex_document
 from app.modules.groups.models import GroupMember , Group
 import uuid
 
@@ -99,17 +99,17 @@ async def get_documents_of_knowladge_base(knowladge_id : uuid.UUID , db : DBSess
         raise HTTPException(status_code=403, detail="Not allowed to view documents of the knowledge base")
     return await get_documents_of_knowladge(db, knowladge_id ,  status_filter)
 
-@router.post('/{knowladge_id}/documents' ,  response_class = UploadResult)
-async def add_document_to_knowladge_base(knowladge_id : uuid.UUID ,  storage : FileStorageDep , queue : QueueDep , payload : DocumentCreate , db : DBSession ,  user : CurrentUser ,  file : Annotated[UploadFile, File(description="Các file PDF, DOCX, TXT, MD")]):
+@router.post('/{knowladge_id}/documents' ,  response_class = UploadResult , status_code=status.HTTP_202_ACCEPTED,)
+async def add_document_to_knowladge_base(knowladge_id : uuid.UUID ,  storage : FileStorageDep , db : DBSession ,  user : CurrentUser ,  files : Annotated[
+        list[UploadFile],
+        File(description="Các file PDF, DOCX, TXT, MD"),
+    ]):
     knowladge_base = await knowladge_service.get(db, knowladge_id)
     if not knowladge_base:
         raise HTTPException(status_code=404, detail="Knowledge base not found")
     if not await check_user_ownership_of_knowladge(db, knowladge_base, user.id):
         raise HTTPException(status_code=403, detail="Not allowed to add documents to the knowledge base")
-    upload_result = await upload_documents(db, user , knowladge_base , file ,storage = storage)
-    if isinstance(upload_result , UploadResult) and len(upload_result.accepted) > 0:
-        for doc in upload_result.accepted :
-            queue.enqueue(doc.id)
+    upload_result = await upload_documents(db, user , knowladge_base , files ,storage = storage)
     return upload_result
 
 @router.get('/{knowladge_id}/documents/{document_id}' ,  response_class = DocumentResponse)
@@ -119,7 +119,7 @@ async def get_document_of_knowladge_base(knowladge_id : uuid.UUID , document_id 
     return await get_document_of_knowladge(db, knowladge_id , document_id)
 
 @router.delete('/{knowladge_id}/documents/{document_id}' ,  status_code=204)
-async def delete_document_of_knowladge_base(knowladge_id : uuid.UUID , document_id : uuid.UUID ,  storage : FileStorageDep , db : DBSession ,  user : CurrentUser):
+async def delete_document_of_knowladge_base(knowladge_id : uuid.UUID , document_id : uuid.UUID ,  storage : FileStorageDep  , rag_engine : RagEngineDep , db : DBSession ,  user : CurrentUser):
     documents =  await get_document_of_knowladge(db, knowladge_id , document_id)
     if not documents:
         raise HTTPException(status_code=404, detail="Document not found")
@@ -127,16 +127,17 @@ async def delete_document_of_knowladge_base(knowladge_id : uuid.UUID , document_
         raise HTTPException(status_code=403, detail="Not allowed to delete this document")
     if documents.status == DocumentStatus.Pending:
         raise HTTPException(status_code=409, detail="Document status 'Pending' can't be deleted")
-    await delete_document(db, knowladge_id , documents , storage = storage)
+    await delete_document(db, knowladge_id , documents , storage = storage , rag_engine =  rag_engine)
 
 @router.patch('/{knowladge_id}/documents/{document_id}/reindex' ,  response_class = DocumentResponse)
-async def reindex_document_of_knowladge_base(knowladge_id : uuid.UUID , document_id : uuid.UUID ,  storage : FileStorageDep ,  payload : DocumentUpdate , db : DBSession ,  user : CurrentUser):
+async def reindex_document_of_knowladge_base(knowladge_id : uuid.UUID , document_id : uuid.UUID , db : DBSession ,  user : CurrentUser):
     documents =  await get_document_of_knowladge(db, knowladge_id , document_id)
     if not documents:
         raise HTTPException(status_code=404, detail="Document not found")
     if not await check_user_ownership_of_knowladge(db, documents, user.id):
         raise HTTPException(status_code=403, detail="Not allowed to delete this document")
     if documents.status in [DocumentStatus.Failed , DocumentStatus.Ready] and not documents.is_archived:
-        return await reindex_document_of_knowladge_base_service(db, knowladge_id , documents , storage = storage)
+        await reindex_document(db ,  documents)
+        return documents
     else :
         raise HTTPException(status_code=409, detail="Document can't be reindexed with status not 'Failed' or 'Ready' and is_archived")
