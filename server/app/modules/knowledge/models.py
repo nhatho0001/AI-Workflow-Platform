@@ -82,8 +82,8 @@ class Documents(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
-        UniqueConstraint("knowledge_base_id", "file_name", name="uq_documents_knowledge_base_id_file_name"),
-        UniqueConstraint("knowledge_base_id", "checksum_sha256", name="uq_documents_knowledge_base_id_checksum_sha256"),
+        UniqueConstraint("kb_id", "file_name", name="uq_documents_knowledge_base_id_file_name"),
+        UniqueConstraint("kb_id", "checksum_sha256", name="uq_documents_knowledge_base_id_checksum_sha256"),
     )
 
 class DocumentChunks(Base):

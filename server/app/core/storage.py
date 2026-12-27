@@ -62,7 +62,7 @@ class LocalFileStorage:
         self.staging_dir.mkdir(parents=True, exist_ok=True)
 
     # ---------- helpers ----------
-    def _resolve(self, key: str) -> Path:
+    def resolve(self, key: str) -> Path:
         """Đổi key thành đường dẫn tuyệt đối và chắc chắn nó nằm trong ``root``."""
         path = (self.root / key).resolve()
         if self.root not in path.parents:
@@ -97,7 +97,7 @@ class LocalFileStorage:
 
     # ---------- pha 2: giữ hoặc bỏ ----------
     async def commit(self, staged: StagedFile, key: str) -> str:
-        final_path = self._resolve(key)
+        final_path = self.resolve(key)
         await asyncio.to_thread(final_path.parent.mkdir, parents=True, exist_ok=True)
         await asyncio.to_thread(os.replace, staged.temp_path, final_path)
         return key
@@ -107,7 +107,7 @@ class LocalFileStorage:
 
     # ---------- dùng sau khi đã lưu ----------
     async def read_bytes(self, key: str) -> bytes:
-        return await asyncio.to_thread(self._resolve(key).read_bytes)
+        return await asyncio.to_thread(self.resolve(key).read_bytes)
 
     async def delete(self, key: str) -> None:
-        await asyncio.to_thread(self._resolve(key).unlink, True)
+        await asyncio.to_thread(self.resolve(key).unlink, True)

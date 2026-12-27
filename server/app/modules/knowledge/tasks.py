@@ -16,6 +16,7 @@ from app.modules.jobs.models import Job
 from app.modules.jobs.queue import cancel_by_ref, enqueue
 from app.modules.jobs.registry import JobContext, registry
 from app.modules.knowledge.ingest import ingest_document, init_rag_engine
+from app.modules.knowledge.storage import get_file_store
 
 _log = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ INGEST_KIND = "knowledge.ingest"
 @registry.on_startup
 def _init_worker() -> None:
     init_rag_engine()
+    get_file_store()
     if getattr(settings, "WORKER_WARMUP_DOCLING", True):
         # Nạp sẵn model Docling lúc khởi động, để job đầu tiên không phải chờ thêm.
         from app.ai.rag.loaders.docling_loader import _get_converter
@@ -39,7 +41,7 @@ def _init_worker() -> None:
 @registry.handler(INGEST_KIND)
 async def handle_ingest(ctx: JobContext) -> None:
     document_id = uuid.UUID(ctx.payload["document_id"])
-    await ingest_document(document_id, final_attempt=ctx.is_last_attempt)
+    await ingest_document(document_id)
 
 
 async def enqueue_ingest(session: AsyncSession, document_id: uuid.UUID, *, priority: int = 0) -> Job:

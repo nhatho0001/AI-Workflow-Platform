@@ -19,8 +19,9 @@ from pathlib import Path
 from app.ai.rag import DocumentMeta, RagEngine, RagSettings, build_rag_engine
 from app.core.config import settings  # ADAPT
 from app.core.database import AsyncSessionLocal  # ADAPT: tên async_sessionmaker của bạn
-from app.modules.knowledge.models import KnowledgeDocument  # ADAPT
+from app.modules.knowledge.models import Documents ,  DocumentStatus # ADAPT
 from app.modules.knowledge.parent_store import PostgresParentStore
+from app.modules.knowledge.storage import get_file_store
 
 _log = logging.getLogger(__name__)
 _engine: RagEngine | None = None
@@ -51,11 +52,12 @@ def get_rag_engine() -> RagEngine:
 async def ingest_document(document_id: uuid.UUID) -> None:
     """Background task: file → markdown → chunk → Qdrant + Postgres. Cập nhật status."""
     engine = get_rag_engine()
+    file_store =  get_file_store()
     async with AsyncSessionLocal() as session:
-        doc = await session.get(KnowledgeDocument, document_id)
+        doc = await session.get(Documents, document_id)
         if doc is None:
             return
-        doc.status = "processing"
+        doc.status = DocumentStatus.Pending
         doc.error = None
         await session.commit()
 
@@ -63,19 +65,21 @@ async def ingest_document(document_id: uuid.UUID) -> None:
             result = await engine.indexer.index_file(
                 DocumentMeta(
                     document_id=str(doc.id),
-                    knowledge_base_id=str(doc.knowledge_base_id),
-                    title=doc.filename,
+                    knowledge_base_id=str(doc.kb_id),
+                    title=doc.file_name,
                 ),
-                file_path=Path(doc.file_path),
+                file_path=file_store.resolve(doc.storage_path),
                 work_dir=Path(settings.STORAGE_DIR) / "parsed" / str(doc.id),  # ADAPT
                 describe_image=None,  # hoặc make_langchain_describer(<vision chat model>)
             )
-            doc.status = "ready"
+            doc.status = DocumentStatus.Ready
             doc.chunk_count = result.n_children
         except Exception as exc:  # noqa: BLE001
             _log.exception("Nạp tài liệu %s thất bại", document_id)
-            doc.status = "failed"
+            doc.status = DocumentStatus.Failed
             doc.error = str(exc)[:1000]
+            await session.commit()
+            raise
         await session.commit()
 
 
